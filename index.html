@@ -820,6 +820,33 @@ a.menu-item{display:block;}
 .rpt-wkrow td{text-align:left;padding:18px 12px 8px;font-size:14px;}
 .rpt-wksum{margin-left:12px;font-size:13px;color:var(--muted);}
 .rpt-note{margin-top:22px;padding-top:12px;border-top:1px solid var(--border);font-size:13px;color:var(--muted);line-height:1.75;}
+/* ── 인플루언서 정산 정리 (2026-11-30) ── */
+.stl{padding:22px 24px 60px;overflow:auto;word-break:keep-all;}
+.stl-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,260px));gap:12px;margin-bottom:12px;}
+.stl-kpis .k{background:#fff;border:1px solid var(--border);border-radius:6px;padding:14px 18px;}
+.stl-kpis .k.act{border-left:5px solid var(--mark);}
+.stl-kpis .k small{display:block;font-size:13px;color:var(--muted);}
+.stl-kpis .k b{font-size:28px;font-weight:700;}
+.stl-how{font-size:14px;color:var(--text);margin-bottom:22px;}
+.stl-h{font-size:18px;font-weight:700;margin:0 0 10px;}
+.stl-h small{font-weight:400;font-size:14px;color:var(--muted);margin-left:8px;}
+.stl-tbl,.stl-fold{background:#fff;border:1px solid var(--border);border-radius:6px;overflow:hidden;max-width:1000px;margin-bottom:22px;}
+.stl table{width:100%;border-collapse:collapse;}
+.stl th{font-size:13px;font-weight:700;color:var(--muted);text-align:left;padding:11px 16px;border-bottom:2px solid var(--text);white-space:nowrap;}
+.stl td{padding:13px 16px;border-bottom:1px solid var(--border);font-size:14px;white-space:nowrap;}
+.stl th.r,.stl td.r{text-align:right;}
+.stl td.nm{font-weight:700;font-size:15px;}
+.stl td.dim{color:var(--muted);}
+.stl td.empty{text-align:center;color:var(--muted);padding:24px;}
+.stl-dd{font-size:13px;color:var(--muted);}
+.stl-dd.urgent{color:#ef4444;font-weight:700;}
+.stl-cancel{border:1px solid #aab0ab;border-radius:4px;padding:4px 12px;font-size:13px;background:#fff;color:var(--red);cursor:pointer;}
+.stl-cancel:hover{border-color:var(--red);}
+.stl-fold>summary{list-style:none;cursor:pointer;padding:14px 18px;font-size:16px;font-weight:700;display:flex;gap:10px;align-items:center;}
+.stl-fold>summary::-webkit-details-marker{display:none;}
+.stl-fold>summary::before{content:'+';width:22px;height:22px;border:1px solid #aab0ab;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-weight:400;font-size:16px;}
+.stl-fold[open]>summary::before{content:'−';}
+.stl-fold>summary small{font-weight:400;color:var(--muted);font-size:13px;margin-left:auto;}
 @media (min-width:769px){
   .step-tab{padding:11px 16px;}
 }
@@ -6846,27 +6873,46 @@ function InfluencerSettleView({ brand, onSettle }) {
     .sort((a,b)=>String(parseDateKey(b.infSettledDate)||'').localeCompare(String(parseDateKey(a.infSettledDate)||'')));
   const total=rows.reduce((a,r)=>a+Number(amtOf(r)||0),0);
   const pd=v=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return '—'; const d=new Date(v+'T00:00'); return (d.getMonth()+1)+'/'+d.getDate()+'('+'일월화수목금토'[d.getDay()]+')'; };
-  const th={fontSize:11,color:'var(--muted)',fontWeight:500,textAlign:'left',padding:'6px 8px'};
-  const td={padding:'8px',fontSize:13};
-  return <div style={{padding:'16px 20px',overflow:'auto'}}>
-    <div style={{display:'flex',alignItems:'baseline',gap:16,flexWrap:'wrap',marginBottom:6}}>
-      <div style={{fontSize:13,color:'var(--muted)'}}>정산 요청 완료 <b style={{color:'var(--text)'}}>{rows.length}명</b> · {total.toLocaleString()}원</div>
+  const recent=rows.filter(r=>!r.privacyPurged), old=rows.filter(r=>r.privacyPurged);
+  const sumOf=l=>l.reduce((x,r)=>x+Number(amtOf(r)||0),0);
+  const leftOf=r=>{ const dd=daysSinceKey(r.infSettledDate); return dd==null?null:30-dd; };
+  // 개인정보 폐기까지 남은 날 — 3일 이하는 빨강
+  const DDay=({r})=>{ const left=leftOf(r); if(left==null) return null;
+    return <span className={'stl-dd'+(left<=3?' urgent':'')}>{left>0?left+'일 뒤 폐기':'폐기 예정'}</span>; };
+  const cancel=r=>{ if(confirm(r.name+' — 정산 완료를 취소할까요?\n(노션에 이미 올라간 행은 지워지지 않아요)')) onSettle(r.name,false,{}); };
+  const won=r=>amtOf(r)?Number(amtOf(r)).toLocaleString():'';
+  return <div className="stl">
+    <div className="stl-kpis">
+      <div className="k act"><small>최근 정산 요청</small><b>{recent.length}명</b></div>
+      <div className="k"><small>이전 정산 요청</small><b>{old.length}명</b></div>
+      <div className="k"><small>금액 합계</small><b>{total.toLocaleString()}원</b></div>
     </div>
-    <div style={{fontSize:12,color:'var(--dim)',marginBottom:12}}>확인용 화면이에요. 정산 요청은 <b>대시보드 → 정산 정보</b>의 <b>✓ 정산 요청</b>으로 합니다. 지급예정일이 비어 있는 줄은 이 기능 이전에 처리된 건이에요.</div>
-    <table style={{width:'100%'}}>
-      <thead><tr><th style={th}>채널명</th><th style={th}>본명</th><th style={{...th,textAlign:'right'}}>모델료(원)</th><th style={th}>지급예정일</th><th style={th}>정산 요청일</th><th style={th}>개인정보</th><th style={th}></th></tr></thead>
+    <div className="stl-how">정산 요청은 <b>대시보드 → 정산 정보 → ✓ 정산 요청</b>으로 합니다. 이 화면은 확인용이에요.</div>
+    <h3 className="stl-h">최근 정산 요청 <small>{recent.length}건 · 개인정보는 요청 후 30일에 자동 폐기돼요</small></h3>
+    <div className="stl-tbl"><table>
+      <thead><tr><th>채널명</th><th>본명</th><th className="r">모델료(원)</th><th>지급예정일</th><th>정산 요청</th><th>개인정보</th><th/></tr></thead>
       <tbody>
-        {rows.slice(0,300).map(r=>{ const left=r.privacyPurged?null:(()=>{const dd=daysSinceKey(r.infSettledDate);return dd==null?null:30-dd;})();
-          return <tr key={r.id} style={{borderTop:'1px solid var(--border)'}}>
-            <td style={{...td,fontWeight:500}}>{r.name}</td><td style={td}>{realOf(r)||'—'}</td>
-            <td style={{...td,textAlign:'right'}}>{amtOf(r)?Number(amtOf(r)).toLocaleString():'—'}</td>
-            <td style={td}>{pd(r.infPayDate)}</td><td style={{...td,color:'var(--muted)'}}>{r.infSettledDate||'—'}</td>
-            <td style={{...td,fontSize:11,color:'var(--dim)'}}>{r.privacyPurged?'폐기됨':left!=null?(left>0?'폐기 D-'+left:'폐기 예정'):'—'}</td>
-            <td style={{...td,textAlign:'right'}}>{!r.privacyPurged&&<button className="btn btn-ghost" style={{fontSize:10,padding:'1px 7px'}} title="취소해도 노션에 올라간 행은 지워지지 않아요 — 노션에서 직접 지우세요" onClick={()=>{if(confirm(r.name+' — 정산 완료를 취소할까요?\n(노션에 이미 올라간 행은 지워지지 않아요)'))onSettle(r.name,false,{});}}>정산 취소</button>}</td>
-          </tr>; })}
-        {!rows.length&&<tr><td colSpan={7} style={{padding:'24px 0',textAlign:'center',color:'var(--dim)'}}>아직 없어요</td></tr>}
+        {recent.map(r=><tr key={r.id}>
+          <td className="nm">{r.name}</td><td>{realOf(r)}</td><td className="r">{won(r)}</td>
+          <td>{pd(r.infPayDate)==='—'?'':pd(r.infPayDate)}</td><td className="dim">{r.infSettledDate||''}</td>
+          <td><DDay r={r}/></td>
+          <td className="r"><button className="stl-cancel" title="취소해도 노션에 올라간 행은 지워지지 않아요 — 노션에서 직접 지우세요" onClick={()=>cancel(r)}>정산 취소</button></td>
+        </tr>)}
+        {!recent.length&&<tr><td colSpan={7} className="empty">최근 정산 요청이 없어요</td></tr>}
       </tbody>
-    </table>
+    </table></div>
+    <details className="stl-fold">
+      <summary>이전 정산 요청 {old.length}건 <small>개인정보 폐기 끝난 건 · 눌러서 펼치기</small></summary>
+      <table>
+        <thead><tr><th>채널명</th><th>본명</th><th className="r">모델료(원)</th><th>정산 요청</th><th>개인정보</th></tr></thead>
+        <tbody>
+          {old.slice(0,300).map(r=><tr key={r.id}>
+            <td className="nm">{r.name}</td><td>{realOf(r)}</td><td className="r">{won(r)}</td><td className="dim">{r.infSettledDate||''}</td><td className="dim">폐기됨</td>
+          </tr>)}
+          {!old.length&&<tr><td colSpan={5} className="empty">아직 없어요</td></tr>}
+        </tbody>
+      </table>
+    </details>
   </div>;
 }
 /* 정산 탭 껍데기 — 관리자는 '담당자 정산 | 인플루언서 정산' 전환, 알바는 담당자 정산만 */
