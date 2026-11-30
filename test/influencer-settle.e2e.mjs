@@ -177,7 +177,7 @@ console.log('\n[6] 정산 탭 — 확인용(읽기 전용)');
 await evalJs("[...document.querySelectorAll('.step-tab')].find(e=>e.textContent.includes('정산')).click()");
 await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='인플루언서 정산')",'토글');
 await evalJs("[...document.querySelectorAll('button')].find(b=>b.textContent==='인플루언서 정산').click()");
-await waitFor("document.body.innerText.includes('정산 요청 완료')",'읽기 전용 화면');
+await waitFor("document.body.innerText.includes('최근 정산 요청')",'읽기 전용 화면');
 t=await txt();
 ok(t.includes('chan_a')&&t.includes('김가나')&&t.includes('80,000'), '방금 정산 요청한 chan_a(김가나 80,000) 보임');
 ok(t.includes('chan_d')&&t.includes('50,000'), '이전에 끝난 chan_d 도 보임');
@@ -186,4 +186,13 @@ ok(!/노션 작성 →/.test(t)&&!(await evalJs("[...document.querySelectorAll('
 ok(!t.includes('chan_c'), '실패한 chan_c 는 정산 완료 목록에 없다');
 await evalJs("[...document.querySelectorAll('button')].find(b=>b.textContent==='담당자 정산').click()"); await wait(800);
 ok(!(await txt()).includes('정산 요청 완료'), '담당자 정산 보기에는 섞이지 않는다');
+
+console.log('\n[7] 정산 탭에서 취소하면 대시보드·상세 창에 다시 나온다');
+await evalJs("[...document.querySelectorAll('button')].find(b=>b.textContent==='인플루언서 정산').click()"); await wait(600);
+await evalJs("[...document.querySelectorAll('tr')].find(tr=>tr.textContent.includes('chan_a')).querySelector('.stl-cancel').click()"); await wait(1200);
+const ra=savedData.brands[0].step2Rows.find(r=>r.id==='a');
+ok(ra.infSettled!=='Y'&&ra.stage!=='done','취소하면 정산 기록이 지워지고 stage 꼬리표(done)도 남지 않는다 ('+ra.stage+')');
+await evalJs("[...document.querySelectorAll('.step-tab')].find(e=>e.textContent.includes('대시보드')).click()"); await wait(1000);
+ok(await evalJs("[...document.querySelectorAll('.todo-name')].some(x=>x.textContent.trim()==='chan_a')"),'대시보드 정산 정보에 chan_a 가 다시 뜬다');
+ok((await txt()).includes('chan_a'),'chan_a 보임');
 done();
