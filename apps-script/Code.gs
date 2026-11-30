@@ -518,6 +518,7 @@ function handle(e, body) {
       case 'contractArchive': return contractArchive(need(), body);
       case 'shipSheetAppend': return shipSheetAppend(need(), body);
       case 'archivePending': return archivePending(mgr(), body);
+      case 'docStatus': return docStatus(need(), body);
       case 'archiveFile': return archiveFile(mgr(), body);
       case 'archiveComplete': return archiveComplete(mgr(), body);
       case 'contractMail': return contractMail(need(), body);
@@ -1181,6 +1182,50 @@ function archivePending(sess, body) {
     }
   }
   return json({ ok: true, items: out });
+}
+/* 서류 3종(계약서·신분증·통장사본)이 드라이브에 올라와 있는지 사람별로 알려준다 — 입금정보·서류 보기 버튼 옆 표시용.
+   파일 내용·링크는 주지 않고 '있다/없다'만 준다. 아직 처리 안 된 폴더(완료 하위 제외)만 본다.
+   결과: { ok, map: { 브랜드id: { 'r:본명' | 'c:채널명': {c:1,i:1,b:1} } } } — 2분 캐시(force 면 새로 읽음). */
+function docStatus(sess, body) {
+  var cache = CacheService.getScriptCache();
+  if (!(body && body.force)) { var hit = cache.get('docStatus'); if (hit) return json({ ok: true, cached: true, map: JSON.parse(hit) }); }
+  var brands = Object.keys(BRAND_ARCHIVE_FOLDER), map = {};
+  var put = function (brand, p, flag) {
+    var ks = archiveKeys(p);
+    for (var i = 0; i < ks.length; i++) {
+      if (ks[i].indexOf('w:') === 0) continue;                      // 합친 이름 열쇠는 화면이 안 씀
+      var m = (map[brand] = map[brand] || {});
+      (m[ks[i]] = m[ks[i]] || {})[flag] = 1;
+    }
+  };
+  var seen = {};
+  for (var bi = 0; bi < brands.length; bi++) {
+    var brand = brands[bi], pcfg = BRAND_ARCHIVE_FOLDER[brand].products || {};
+    var targets = ['']; for (var pk in pcfg) targets.push(pk);
+    for (var ti = 0; ti < targets.length; ti++) {
+      var cf = archiveFolder(brand, ARCHIVE_KIND.contract, targets[ti]);
+      var pf = archiveFolder(brand, ARCHIVE_KIND.id, targets[ti]);
+      if (cf && !seen['c' + cf.getId()]) {
+        seen['c' + cf.getId()] = 1;
+        var cit = cf.getFiles();
+        while (cit.hasNext()) { var cinfo = archiveInfo(cit.next(), ARCHIVE_KIND.contract); if (cinfo) put(brand, cinfo, 'c'); }
+      }
+      if (pf && !seen['p' + pf.getId()]) {
+        seen['p' + pf.getId()] = 1;
+        var pit = pf.getFiles();
+        while (pit.hasNext()) {
+          var f = pit.next(), pm = archiveMemo(f), pn = f.getName(), k = null;
+          if (pm) k = pm.k === 'id' ? 'i' : (pm.k === 'bank' ? 'b' : null);
+          else k = pn.indexOf(ARCHIVE_KIND.id.label + '_') === 0 ? 'i' : (pn.indexOf(ARCHIVE_KIND.bank.label + '_') === 0 ? 'b' : null);
+          if (!k) continue;
+          var pinfo = archiveInfo(f, k === 'i' ? ARCHIVE_KIND.id : ARCHIVE_KIND.bank);
+          if (pinfo) put(brand, pinfo, k);
+        }
+      }
+    }
+  }
+  try { cache.put('docStatus', JSON.stringify(map), 120); } catch (x) {}
+  return json({ ok: true, map: map });
 }
 /* 보관된 서류 1개를 내려받기 (정산 대시보드가 쓸 로컬 사본용) */
 function archiveFile(sess, body) {

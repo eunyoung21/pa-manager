@@ -5119,6 +5119,27 @@ function purgeRejected(b,cap){
   Object.entries(endAdd).forEach(([ym,o])=>{ const c={...(endCounts[ym]||{})}; Object.entries(o).forEach(([k,v])=>{c[k]=(c[k]||0)+v;}); endCounts[ym]=c; });
   return {b:{...b,step2Rows:s2.kept,claudeStep2Rows:cs2.kept,rejectedBilling:[...(b.rejectedBilling||[]),...billingAdd],endCounts},n};
 }
+// 서류 3종 업로드 현황(드라이브 기준) — 서버 docStatus. 1분 캐시, 실패하면 아무것도 안 보여준다(틀린 표시보다 낫다)
+const DOC_CACHE={t:0,map:null,p:null};
+function loadDocStatus(force){
+  if(!force&&DOC_CACHE.map&&Date.now()-DOC_CACHE.t<60000) return Promise.resolve(DOC_CACHE.map);
+  if(DOC_CACHE.p) return DOC_CACHE.p;
+  DOC_CACHE.p=callApi('docStatus',force?{force:true}:{}).then(j=>{ if(j&&j.ok){DOC_CACHE.map=j.map||{};DOC_CACHE.t=Date.now();} return DOC_CACHE.map; }).catch(()=>DOC_CACHE.map).finally(()=>{DOC_CACHE.p=null;});
+  return DOC_CACHE.p;
+}
+function DocStatus({brand,r,rv,noContract}){
+  const [map,setMap]=useState(DOC_CACHE.map);
+  useEffect(()=>{ let on=true; loadDocStatus().then(m=>{ if(on) setMap(m); }); return ()=>{ on=false; }; },[]);
+  if(!map||!brand) return <span/>;
+  const m=map[brand.id]||{};
+  const keys=['r:'+s2nz(r.realName||(rv&&rv.realName)),'c:'+s2nz(r.name)].filter(k=>k.length>2);
+  const items=[...(noContract?[]:[['계약서','c']]),['신분증','i'],['통장','b']].map(([label,f])=>({label,ok:keys.some(k=>m[k]&&m[k][f])}));
+  const miss=items.filter(x=>!x.ok);
+  const dot=(c)=><span style={{display:'inline-block',width:6,height:6,borderRadius:'50%',background:c,marginRight:5,verticalAlign:1}}/>;
+  return <span style={{display:'inline-flex',gap:10,alignItems:'center',fontSize:12,color:'var(--dim)'}} title="드라이브에 올라온 서류 기준">
+    {items.map(x=><span key={x.label} style={x.ok?undefined:{color:'var(--red,#dc2626)'}}>{dot(x.ok?'var(--text,#111)':'var(--red,#dc2626)')}{x.label}{x.ok?'':' 없음'}</span>)}
+  </span>;
+}
 function Step2Panel({ r, brand, H, onClose, onSetAdCode, onSetPostLink, onSettle, onShip, onUnship, onSaveProducts, onSaveSeal, onUploadContract, onDeleteContract }){
   const rv=s2Review(brand,r);
   const [pcOpen,setPcOpen]=useState(false);   // ⚙ 제품·옵션 창
@@ -5346,7 +5367,7 @@ function Step2Panel({ r, brand, H, onClose, onSetAdCode, onSetPostLink, onSettle
     {editCopy('게시 링크','postLink','https://www.instagram.com/reel/...',(rv&&rv.postLink)||'',v=>onSetPostLink&&onSetPostLink(r,v))}
     {editCopy('실명 (예금주 확인)','realName','홍길동',r.realName||(rv&&rv.realName)||'',v=>upd({realName:v}))}
     {editCopy('단가','rate','예: 80,000',r.rate,v=>upd({rate:v}))}
-    <div className="s2p-btns" style={{marginBottom:8}}><button className="btn s2p-outline" onClick={()=>H.current.onAddPrivacy(r)}>🔒 입금정보·서류 보기</button></div>
+    <div className="s2p-btns" style={{marginBottom:8,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><DocStatus brand={brand} r={r} rv={rv} noContract={nc}/><button className="btn s2p-outline" style={{padding:'3px 9px',fontSize:12,minHeight:0,height:'auto',whiteSpace:'nowrap'}} onClick={()=>H.current.onAddPrivacy(r)}>🔒 입금정보·서류 보기</button></div>
     {IS_STAFF?<p className="s2p-help">입금 완료는 관리자가 처리해요.</p>
       :<button className="btn btn-primary s2p-final" onClick={()=>onSettle&&onSettle(r.name,true,{pa,realName:r.realName||(rv&&rv.realName)||''})}>광고세팅 및 입금 완료</button>}</>;
 
