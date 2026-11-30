@@ -17,8 +17,9 @@ const ROLE = process.env.E2E_ROLE||'manager';
 // 광고세팅·입금 단계(= 대시보드 정산 정보) 인원: 계약·제품발송·최종완료까지 끝난 사람
 const S2=(id,name,rate,real,extra={})=>({id,date:'26.11.20',name,link:'',followers:'',pa:'안민영',category:'',contactStatus:'컨택 완료',dmSent:'Y',dealDone:'Y',finalDone:'Y',finalDate:'26.11.25',shippingDone:'✅ 완료',contractDone:'✅ 완료',rate,realName:real,live:'Y',...extra});
 let savedData={ paList:['안민영'], brands:[{ id:'basetune', name:'베이스튠',
-  step1Rows:[], claudeStep1Rows:[], claudeStep2Rows:[], shippingRows:[], reviewRows:[], privacyRows:[],
-  step2Rows:[ S2('a','chan_a','80000','김가나'), S2('b','chan_b','','이다라'), S2('c','chan_c','120000','박마바'),
+  step1Rows:[], claudeStep1Rows:[], claudeStep2Rows:[ S2('e','chan_e','150000','노가연',{stage:'done'}) ], shippingRows:[{id:'e_ship',channelName:'chan_e',product:'휘핑크림 차렵이불',status:'✅ 완료'}], reviewRows:[{id:'e_rv',channelName:'chan_e',realName:'노가연',contractDone:'N',live:'N',checks:{}}], privacyRows:[{id:'e_pv',channelName:'chan_e',realName:'노가연'}],
+  step2Rows:[ {id:'e_stub',date:'26.11.30',name:'chan_e',link:'',followers:'',pa:'안민영',category:'',contactStatus:'컨택 완료',dmSent:'N',dealDone:'N',finalDone:'N',rate:'',shipDate:'',expectedPost:'',shippingDone:'미완료',contractDone:'미완료',contractUrl:'',memo:'영상검수에서 정산 처리됨',infSettled:''},
+              S2('a','chan_a','80000','김가나'), S2('b','chan_b','','이다라'), S2('c','chan_c','120000','박마바'),
               S2('d','chan_d','50000','최사아',{infSettled:'Y',infSettledDate:'26.11.20',infPayDate:'2026-11-26',infAmount:'50000'}) ] }], settlements:{} };
 let rev=1;
 const bridgeCalls=[];
@@ -118,6 +119,7 @@ let t=await txt();
 ok(/✓\s*정산 요청/.test(t), "버튼이 '✓ 정산 요청'");
 ok(!/✓\s*입금/.test(t), "옛 '✓ 입금' 은 없다");
 ok(t.includes('chan_a')&&t.includes('chan_b')&&t.includes('chan_c'), '대상 3명이 줄에 보인다');
+ok(await evalJs("[...document.querySelectorAll('.todo-item')].some(x=>x.textContent.includes('chan_e')&&x.textContent.includes('✓ 정산 요청'))"), '정산 취소 뒤 빈 임시 행이 남은 자동화 건(chan_e)도 정산 정보에서 ✓ 정산 요청이 된다');
 ok(/정산\s*·\s*80,000/.test(t)&&/정산\s*·\s*120,000/.test(t), '금액이 천단위 80,000 / 120,000');
 
 console.log('\n[2] 단가가 비면 막는다');

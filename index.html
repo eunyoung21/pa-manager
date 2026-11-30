@@ -4183,12 +4183,16 @@ function buildInfluencers(brand,paList){
       date:(step1&&step1.date)||c.date||(review&&review.date)||'',
       phone:(pv&&pv.phone)||c.phone||(shipping&&shipping.phone)||''});
   };
-  s2.forEach(c=>{const st=s1ById.get(c.step1Id)||s1ByName.get(nzName(c.name))||null; if(st) usedS1.add(st.id); make('c:'+c.id,st,c,'s2');});
+  const csNames=new Set(cs.map(c=>nzName(c.name)));
+  s2.forEach(c=>{ if(isSettleStub(c)&&csNames.has(nzName(c.name))) return; const st=s1ById.get(c.step1Id)||s1ByName.get(nzName(c.name))||null; if(st) usedS1.add(st.id); make('c:'+c.id,st,c,'s2');});
   cs.forEach(c=>{ if(usedName.has(nzName(c.name))) return; make('a:'+c.id,null,c,'auto'); });
   s1.forEach(r=>{ if(usedS1.has(r.id)||usedName.has(nzName(r.name))) return; make('s:'+r.id,r,null,'s1'); });
   rev.forEach(r=>{ if(usedRev.has(r.id)||usedName.has(nzName(r.channelName))) return; make('r:'+r.id,null,null,'rev',r); });
   return out;
 }
+// 정산 때 '컨택현황에 없는 인원'에게 임시로 만들어 두는 빈 행(setInfSettledByName) — 정산 취소 뒤에도 남아 진짜 행(자동화 행)을 가리던 문제(2026-11-30 pmirum_2)
+const SETTLE_STUB_MEMO='영상검수에서 정산 처리됨';
+const isSettleStub=c=>!!c&&c.memo===SETTLE_STUB_MEMO&&c.infSettled!=='Y'&&!c.privacyPurged&&c.dmSent!=='Y'&&c.dealDone!=='Y'&&c.finalDone!=='Y'&&c.shippingDone!=='✅ 완료'&&c.contractDone!=='✅ 완료'&&!String(c.rate||'').trim()&&!c.link;
 const activePas=paList=>(paList||[]).filter(p=>p&&p!=='기타');
 
 // 담당자 탭 — 준섭 앱의 '제품 탭' 자리
@@ -8771,6 +8775,7 @@ function AppMain({ authInfo, onLogout }) {
     updateBrand(bId,b=>{
       const rows=b.step2Rows||[];
       const hit=rows.some(r=>nz(r.name)===key);
+      if(hit&&!on){ const cleared=rows.map(r=>nz(r.name)===key?{...r,infSettled:'',infSettledDate:'',infPayDate:'',infNotionDate:'',infAmount:'',...(r.stage==='done'?{stage:'adset'}:{})}:r); return {...b,step2Rows:cleared.filter(r=>!(nz(r.name)===key&&isSettleStub(r)))}; }
       if(hit) return {...b,step2Rows:rows.map(r=>nz(r.name)===key?{...r,infSettled:on?'Y':'',infSettledDate:on?today():'',...(on?((ctx&&ctx.extra)||{}):{infPayDate:'',infNotionDate:'',infAmount:'',...(r.stage==='done'?{stage:'adset'}:{})})}:r)};
       // 컨택현황에 아직 없는 인원(영상검수에서 바로 정산) — 정산 기록/개인정보 폐기 기준이 step2에 있어야 하므로 최소 행을 만들어 둔다.
       if(!on) return b; // 취소인데 대상 행이 없으면 할 일 없음
