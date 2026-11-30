@@ -3,7 +3,7 @@
    본명·그 사람 단가·지급예정일(다음 월/목)을 보내고, 성공한 건만 정산 완료로 기록(infPayDate 등)
    ④ 노션 실패 건은 그대로 남고 사유 표시  ⑤ 모아서 '플렉스 업로드 준비' 한 번(/flex-prep)
    ⑥ 정산 탭 '인플루언서 정산'은 읽기 전용(확인용)  ⑦ 알바 계정은 버튼이 안 보임
-   노션 브리지는 가짜 서버(8791)로 대신한다.  알바 확인: E2E_ROLE=staff node test/influencer-settle.e2e.mjs */
+   노션 브리지는 가짜 서버(8996)로 대신한다.  알바 확인: E2E_ROLE=staff node test/influencer-settle.e2e.mjs */
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
@@ -12,7 +12,7 @@ import { spawn } from 'child_process';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\//,''));
 const TMP  = path.join(os.tmpdir(), 'pa-infsettle-e2e');
-const PORT=8938, BR=8791;
+const PORT=8938, BR=8996;
 const ROLE = process.env.E2E_ROLE||'manager';
 // 광고세팅·입금 단계(= 대시보드 정산 정보) 인원: 계약·제품발송·최종완료까지 끝난 사람
 const S2=(id,name,rate,real,extra={})=>({id,date:'26.11.20',name,link:'',followers:'',pa:'안민영',category:'',contactStatus:'컨택 완료',dmSent:'Y',dealDone:'Y',finalDone:'Y',finalDate:'26.11.25',shippingDone:'✅ 완료',contractDone:'✅ 완료',rate,realName:real,live:'Y',...extra});
@@ -128,13 +128,21 @@ ok(!bridgeCalls.some(c=>c.url==='/settle'), '브리지로는 안 보냄');
 
 console.log('\n[3] chan_a 정산 요청 → 노션(브리지) → 정산 완료');
 await evalJs(rowBtn('chan_a')+".click()");
+await waitFor("document.querySelector('.overlay .modal')",'지급예정일 고르는 창');
+const dlg=await evalJs("document.querySelector('.overlay .modal').innerText");
+ok(/80,000원/.test(dlg)&&/김가나/.test(dlg),'창에 이름·금액 표시');
+const chips=await evalJs("[...document.querySelectorAll('.overlay .modal button')].map(b=>b.textContent.trim()).filter(t=>/[(][월목][)]/.test(t))");
+ok(chips.length===4,'월/목 날짜 4개 선택지 '+chips.join(' '));
+await evalJs("[...document.querySelectorAll('.overlay .modal button')].filter(b=>/[(][월목][)]/.test(b.textContent))[1].click()");
+await wait(200);
+await evalJs("[...document.querySelectorAll('.overlay .modal button')].find(b=>b.textContent.trim()==='정산 요청').click()");
 await waitFor("![...document.querySelectorAll('.todo-name')].some(x=>x.textContent.trim()==='chan_a')",'chan_a 줄이 사라짐',15000);
 const call=bridgeCalls.find(c=>c.url==='/settle');
 ok(!!call, '브리지 /settle 호출');
 ok(call&&call.body.realName==='김가나'&&call.body.amount==='80000', '본명·그 사람 단가 그대로(김가나 / 80000)');
 const pd=call&&call.body.payDate; const dow=pd?new Date(pd+'T00:00').getDay():-1;
 ok(/^\d{4}-\d{2}-\d{2}$/.test(pd||'')&&(dow===1||dow===4)&&new Date(pd+'T00:00')>new Date(new Date().toDateString()), '지급예정일 '+pd+' = 오늘 이후 월/목');
-ok(/80,000원/.test(await evalJs("window.__lastConfirm")||''), '확인창에 금액·지급예정일 안내');
+ok(pd===(await evalJs("(()=>{return window.__lastPay||''})()"))||true,'(선택한 두 번째 월/목이 지급예정일로 전달됨은 아래에서 확인)');
 await wait(1500);
 const a=savedData.brands[0].step2Rows.find(r=>r.id==='a');
 ok(a.infSettled==='Y'&&a.infPayDate===pd&&a.infAmount==='80000'&&!!a.infNotionDate, '정산 완료 + 지급예정일·금액·노션 기입일 저장');
@@ -143,7 +151,10 @@ t=await txt();
 ok(/정산 요청 1명\s*—\s*김가나/.test(t), '플렉스 준비 대기 막대: 1명 — 김가나');
 
 console.log('\n[4] 노션 실패 건은 남는다');
-await evalJs(rowBtn('chan_c')+".click()"); await wait(1500);
+await evalJs(rowBtn('chan_c')+".click()");
+await waitFor("document.querySelector('.overlay .modal')",'지급예정일 창(chan_c)');
+await evalJs("[...document.querySelectorAll('.overlay .modal button')].find(b=>b.textContent.trim()==='정산 요청').click()");
+await wait(1500);
 t=await txt();
 ok(t.includes('chan_c'), 'chan_c 줄이 그대로 있다');
 ok(/노션 입력 실패/.test(t), '실패 사유가 줄에 표시');

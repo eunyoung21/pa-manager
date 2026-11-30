@@ -4306,12 +4306,13 @@ function DashboardView({ brand, paList, paFocus, setPaFocus, isStaff, A, go, set
   const contractItems=byStage(STAGE_IDX.contract).filter(i=>i.shipped&&!reqPending(i));
   const settleItems=byStage(STAGE_IDX.adset).filter(i=>!i.noContract);   // 제품만 제공(무가 시딩)은 입금할 게 없어 뺀다(2026-10-21)
   // ✓ 정산 요청 = 노션 정산 내역에 올리기(지급(예정)일=다음 월/목, 금액=그 사람 단가) → 성공하면 정산 완료로 기록. 노션이 실패하면 기록하지 않는다.
+  const [payAsk,setPayAsk]=useState(null);   // 지급예정일 고르는 창
   const requestSettle=async i=>{
     const c=i.contact||{}; const real=String(i.realName||c.realName||'').trim();
     const amt=String(c.rate||'').replace(/[^\d]/g,'');
     if(!real||!amt){ alert(i.name+' — '+[!real&&'본명(실명)',!amt&&'단가'].filter(Boolean).join('·')+'이(가) 비어 있어요.\n상세 창에서 채운 뒤 다시 눌러 주세요.'); return; }
-    const pay=nextPayDayStr(); const dw='일월화수목금토'[new Date(pay+'T00:00').getDay()];
-    if(!confirm(i.name+' ('+real+')\n'+Number(amt).toLocaleString()+'원 — 정산 요청할까요?\n\n노션 정산 내역에 올리고, 지급예정일은 '+pay+'('+dw+')로 들어가요.')) return;
+    const pay=await new Promise(res=>setPayAsk({name:i.name,real,amt,pays:payDayOptions(4),res}));
+    if(!pay) return;
     setReqSt(p=>({...p,[i.id]:'busy'}));
     try{
       const r=await fetch(NOTION_BRIDGE+'/settle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({realName:real,amount:amt,payDate:pay})});
@@ -4491,6 +4492,7 @@ function DashboardView({ brand, paList, paFocus, setPaFocus, isStaff, A, go, set
         {contractItems.slice(0,MAX).map(item)}
         {moreRow(contractItems.length,()=>setPop({kind:'contract'}))}
       </div>}
+      {payAsk&&<PayDateDialog ask={payAsk} onDone={v=>{ const r=payAsk.res; setPayAsk(null); r(v); }}/>}
       {!isStaff&&flexQ.length>0&&<div className="todo-box" style={{marginTop:18,marginBottom:4,display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
         <span style={{fontSize:12,color:'var(--muted)'}}>정산 요청 {flexQ.length}명 — {flexQ.slice(0,4).join(', ')}{flexQ.length>4?' 외':''}</span>
         <button className="btn btn-primary btn-sm" onClick={flexPrep}>플렉스 업로드 준비</button>
@@ -6802,6 +6804,37 @@ function nextPayDayStr(base){ // 오늘 '이후' 첫 월/목 → YYYY-MM-DD (브
   const d=new Date(b.getFullYear(),b.getMonth(),b.getDate());
   for(let i=0;i<7;i++){d.setDate(d.getDate()+1); if(d.getDay()===1||d.getDay()===4)break;}
   const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+// 정산 요청 때 지급예정일 고르기 — 오늘 이후 월/목 4개 + 다른 날짜(직접 입력). 기본은 가장 가까운 월/목.
+const ymdOf=d=>{const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());};
+function payDayOptions(n){
+  const out=[]; const d=new Date(); d.setHours(0,0,0,0);
+  for(let i=0;i<60&&out.length<(n||4);i++){ d.setDate(d.getDate()+1); if(d.getDay()===1||d.getDay()===4) out.push(ymdOf(d)); }
+  return out;
+}
+const payDayLabel=ds=>{ const d=new Date(ds+'T00:00'); return (d.getMonth()+1)+'/'+d.getDate()+'('+'일월화수목금토'[d.getDay()]+')'; };
+function PayDateDialog({ ask, onDone }){
+  const [pay,setPay]=useState(ask.pays[0]);
+  const tmr=(()=>{const d=new Date(); d.setDate(d.getDate()+1); return ymdOf(d);})();
+  const valid=pay.length===10&&pay>=tmr;
+  const chip=on=>({padding:'5px 11px',fontSize:12,borderRadius:6,cursor:'pointer',border:'1px solid '+(on?'var(--text)':'var(--border)'),background:on?'var(--text)':'transparent',color:on?'var(--surface)':'var(--text)'});
+  return <div className="overlay" onClick={e=>e.target===e.currentTarget&&onDone(null)}>
+    <div className="modal" style={{width:380}} onKeyDown={e=>{ if(e.key==='Escape') onDone(null); if(e.key==='Enter'&&valid) onDone(pay); }}>
+      <div className="modal-title" style={{marginBottom:4}}>{ask.name} <span style={{fontWeight:400,color:'var(--muted)'}}>({ask.real})</span></div>
+      <div style={{fontSize:13,marginBottom:16}}>{Number(ask.amt).toLocaleString()}원 — 노션 정산 내역에 올려요</div>
+      <div className="modal-lbl">지급예정일</div>
+      <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
+        {ask.pays.map(d=><button key={d} type="button" style={chip(pay===d)} onClick={()=>setPay(d)}>{payDayLabel(d)}</button>)}
+      </div>
+      <div style={{display:'flex',alignItems:'center',gap:8,fontSize:12,color:'var(--muted)',marginBottom:18}}>
+        다른 날짜 <input type="date" className="modal-inp" style={{width:150}} min={tmr} value={pay} onChange={e=>setPay(e.target.value)}/>
+      </div>
+      <div style={{display:'flex',justifyContent:'flex-end',gap:8}}>
+        <button className="btn btn-outline" onClick={()=>onDone(null)}>취소</button>
+        <button className="btn btn-primary" disabled={!valid} onClick={()=>onDone(pay)}>정산 요청</button>
+      </div>
+    </div>
+  </div>;
 }
 function InfluencerSettleView({ brand, onSettle }) {
   // 읽기 전용(확인용). 정산 요청은 대시보드 '정산 정보'에서 한다 — 여기서는 정산한 사람이 노션에 정상 기록됐는지만 본다.
