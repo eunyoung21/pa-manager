@@ -6815,8 +6815,8 @@ function payDayOptions(n){
 const payDayLabel=ds=>{ const d=new Date(ds+'T00:00'); return (d.getMonth()+1)+'/'+d.getDate()+'('+'일월화수목금토'[d.getDay()]+')'; };
 function PayDateDialog({ ask, onDone }){
   const [pay,setPay]=useState(ask.pays[0]);
-  const tmr=(()=>{const d=new Date(); d.setDate(d.getDate()+1); return ymdOf(d);})();
-  const valid=pay.length===10&&pay>=tmr;
+  const tod=ymdOf(new Date());   // 당일도 가능
+  const valid=pay.length===10&&pay>=tod;
   const chip=on=>({padding:'5px 11px',fontSize:12,borderRadius:6,cursor:'pointer',border:'1px solid '+(on?'var(--text)':'var(--border)'),background:on?'var(--text)':'transparent',color:on?'var(--surface)':'var(--text)'});
   return <div className="overlay" onClick={e=>e.target===e.currentTarget&&onDone(null)}>
     <div className="modal" style={{width:380}} onKeyDown={e=>{ if(e.key==='Escape') onDone(null); if(e.key==='Enter'&&valid) onDone(pay); }}>
@@ -6824,10 +6824,10 @@ function PayDateDialog({ ask, onDone }){
       <div style={{fontSize:13,marginBottom:16}}>{Number(ask.amt).toLocaleString()}원 — 노션 정산 내역에 올려요</div>
       <div className="modal-lbl">지급예정일</div>
       <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:10}}>
-        {ask.pays.map(d=><button key={d} type="button" style={chip(pay===d)} onClick={()=>setPay(d)}>{payDayLabel(d)}</button>)}
+        {[tod,...ask.pays.filter(d=>d!==tod)].map(d=><button key={d} type="button" style={chip(pay===d)} onClick={()=>setPay(d)}>{d===tod?'오늘 '+payDayLabel(d):payDayLabel(d)}</button>)}
       </div>
       <div style={{display:'flex',alignItems:'center',gap:8,fontSize:12,color:'var(--muted)',marginBottom:18}}>
-        다른 날짜 <input type="date" className="modal-inp" style={{width:150}} min={tmr} value={pay} onChange={e=>setPay(e.target.value)}/>
+        다른 날짜 <input type="date" className="modal-inp" style={{width:150}} min={tod} value={pay} onChange={e=>setPay(e.target.value)}/>
       </div>
       <div style={{display:'flex',justifyContent:'flex-end',gap:8}}>
         <button className="btn btn-outline" onClick={()=>onDone(null)}>취소</button>

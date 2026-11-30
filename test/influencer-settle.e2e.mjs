@@ -132,7 +132,7 @@ await waitFor("document.querySelector('.overlay .modal')",'지급예정일 고�
 const dlg=await evalJs("document.querySelector('.overlay .modal').innerText");
 ok(/80,000원/.test(dlg)&&/김가나/.test(dlg),'창에 이름·금액 표시');
 const chips=await evalJs("[...document.querySelectorAll('.overlay .modal button')].map(b=>b.textContent.trim()).filter(t=>/[(][월목][)]/.test(t))");
-ok(chips.length===4,'월/목 날짜 4개 선택지 '+chips.join(' '));
+ok(chips.length>=4&&/오늘/.test((await evalJs("document.querySelector('.overlay .modal').innerText"))),'월/목 선택지 + 오늘 '+chips.join(' '));
 await evalJs("[...document.querySelectorAll('.overlay .modal button')].filter(b=>/[(][월목][)]/.test(b.textContent))[1].click()");
 await wait(200);
 await evalJs("[...document.querySelectorAll('.overlay .modal button')].find(b=>b.textContent.trim()==='정산 요청').click()");
@@ -153,8 +153,13 @@ ok(/정산 요청 1명\s*—\s*김가나/.test(t), '플렉스 준비 대기 막�
 console.log('\n[4] 노션 실패 건은 남는다');
 await evalJs(rowBtn('chan_c')+".click()");
 await waitFor("document.querySelector('.overlay .modal')",'지급예정일 창(chan_c)');
+await evalJs("[...document.querySelectorAll('.overlay .modal button')].find(b=>b.textContent.includes('오늘')).click()");
+await wait(200);
 await evalJs("[...document.querySelectorAll('.overlay .modal button')].find(b=>b.textContent.trim()==='정산 요청').click()");
 await wait(1500);
+const todayStr=await evalJs("(()=>{const d=new Date();const p=x=>String(x).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())})()");
+const lastCall=[...bridgeCalls].reverse().find(c=>c.url==='/settle');
+ok(lastCall&&lastCall.body.payDate===todayStr,'당일(오늘) 날짜도 선택해서 보낼 수 있다 '+(lastCall&&lastCall.body.payDate));
 t=await txt();
 ok(t.includes('chan_c'), 'chan_c 줄이 그대로 있다');
 ok(/노션 입력 실패/.test(t), '실패 사유가 줄에 표시');
